@@ -55,3 +55,18 @@ static/             CSS + JS (modal population, dependent selects, validation)
 
 For production, set a strong `SECRET_KEY` in `.env` and serve with a WSGI server (e.g. `waitress-serve app:app`).
 
+## Deploying to Railway (zero-touch)
+
+1. Push the repo to GitHub (the SQL dump is committed on purpose; `.env` and `venv/` are ignored).
+2. In Railway: **New Project -> Deploy from GitHub repo**, then **+ New -> Database -> MySQL**.
+3. In the web service's **Variables**, reference the MySQL plugin variables (`MYSQLHOST`, `MYSQLPORT`,
+   `MYSQLUSER`, `MYSQLPASSWORD`, `MYSQLDATABASE`) and add a `SECRET_KEY`.
+   `DB_*` variables take precedence over the `MYSQL*` ones if both are set.
+4. Railway starts `web: gunicorn app:app` from the `Procfile` (gunicorn binds `0.0.0.0:$PORT`).
+
+On startup the app checks for the `users` table. If it is missing, it runs every `CREATE TABLE` and
+`INSERT INTO` statement from `universitydb_backup 2.sql` (or `universitydb_backup.sql`, or the file named in
+`DB_INIT_SQL`) with `FOREIGN_KEY_CHECKS=0`, then restores `FOREIGN_KEY_CHECKS=1`. The check is serialised with a
+MySQL `GET_LOCK`, so several gunicorn workers are safe, and it retries while the database is still booting.
+Set `DB_AUTO_INIT=0` to disable it. `/health` reports the result.
+

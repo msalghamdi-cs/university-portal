@@ -1,16 +1,19 @@
 """
 app.py - University Management System (Flask + MySQL + Bootstrap 5).
 
-Run:  venv\\Scripts\\python.exe app.py   ->  http://127.0.0.1:5000
+Local:    venv\\Scripts\\python.exe app.py   ->  http://127.0.0.1:5000
+Railway:  Procfile -> `web: gunicorn app:app` (gunicorn binds 0.0.0.0:$PORT automatically)
 """
+import hashlib
+import logging
 import os
-import secrets
 from datetime import timedelta
 
 import mysql.connector
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from db import check_connection
+from db import DB_CONFIG, check_connection, ensure_schema
 from helpers import fmt_date, initials, pct, status_color
 from security import csrf_protect, csrf_token, home_url_for_role
 
@@ -58,15 +61,39 @@ NAVIGATION = {
 }
 
 
+def _secret_key():
+    """
+    Use SECRET_KEY when provided. Otherwise derive a stable key from the database credentials so that
+    all gunicorn workers / restarts share it (zero-touch deploys) - set SECRET_KEY explicitly in production.
+    """
+    key = os.getenv("SECRET_KEY")
+    if key:
+        return key
+    logging.getLogger("university").warning("SECRET_KEY is not set - deriving one from the DB credentials.")
+    seed = "|".join(str(DB_CONFIG.get(k)) for k in ("host", "port", "user", "password", "database"))
+    return hashlib.sha256(f"university-portal::{seed}".encode("utf-8")).hexdigest()
+
+
 def create_app():
+    logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("mysql.connector").setLevel(logging.WARNING)
     app = Flask(__name__)
+    on_railway = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RAILWAY_PROJECT_ID"))
     app.config.update(
-        SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32),
+        SECRET_KEY=_secret_key(),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "1" if on_railway else "0") == "1",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=2),
         TEMPLATES_AUTO_RELOAD=True,
     )
+    # Behind Railway's (or any) reverse proxy: trust X-Forwarded-For / -Proto for correct scheme & client IP.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    # Zero-touch bootstrap: create tables + sample data from the SQL dump if `users` is missing.
+    ok, message = ensure_schema()
+    app.logger.log(logging.INFO if ok else logging.ERROR, "[schema] %s", message)
+    app.config["SCHEMA_STATUS"] = message
 
     from blueprints.admin import bp as admin_bp
     from blueprints.auth import bp as auth_bp
@@ -113,7 +140,8 @@ def create_app():
     @app.route("/health")
     def health():
         ok, message = check_connection()
-        return jsonify(status="ok" if ok else "error", database=message), (200 if ok else 503)
+        return jsonify(status="ok" if ok else "error", database=message,
+                       schema=app.config.get("SCHEMA_STATUS")), (200 if ok else 503)
 
     @app.after_request
     def security_headers(resp):
@@ -159,7 +187,7 @@ if __name__ == "__main__":
     ok, msg = check_connection()
     print(("[OK] " if ok else "[WARN] ") + msg)
     app.run(
-        host=os.getenv("FLASK_HOST", "127.0.0.1"),
-        port=int(os.getenv("FLASK_PORT", "5000")),
+        host=os.getenv("FLASK_HOST", "0.0.0.0" if os.getenv("PORT") else "127.0.0.1"),
+        port=int(os.getenv("PORT") or os.getenv("FLASK_PORT", "5000")),
         debug=os.getenv("FLASK_DEBUG", "0") == "1",
     )

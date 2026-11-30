@@ -1,5 +1,13 @@
+# Secrets & local environment - never commit
+.env
 venv/
+.venv/
+
+# Python artefacts
 __pycache__/
 *.pyc
-.env
 
+# The SQL dump MUST be committed: the app uses it to auto-initialise an empty database.
+!*.sql
+!universitydb_backup 2.sql
+!universitydb_backup.sql
