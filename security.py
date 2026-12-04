@@ -20,28 +20,22 @@ ROLE_PREFIX = {"Admin": "/admin", "Instructor": "/instructor", "Student": "/stud
 # Passwords
 # ---------------------------------------------------------------------------
 def hash_password(plain):
-    """SHA-256 hex digest - identical to MySQL's SHA2(plain, 256)."""
-    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", plain.encode(), salt.encode(), 600000).hex()
+    return f"pbkdf2:sha256:600000${salt}${digest}"
 
 
 def verify_password(stored, given):
-    """
-    Phase-5 compatible check. Accepts BOTH:
-      1. legacy plaintext:   stored == given
-      2. SHA-256 hex digest: stored.lower() == sha256(given).hexdigest()
-    Uses constant-time comparisons.
-    """
-    if stored is None or given is None:
+    if not stored or not given:
         return False
-    stored = str(stored)
-    if hmac.compare_digest(stored.encode("utf-8"), given.encode("utf-8")):
-        return True
-    return hmac.compare_digest(stored.strip().lower().encode("utf-8"), hash_password(given).encode("utf-8"))
-
-
-def is_sha256(value):
-    value = str(value or "")
-    return len(value) == 64 and all(c in "0123456789abcdefABCDEF" for c in value)
+    try:
+        method, salt, digest = stored.split("$")
+        if method != "pbkdf2:sha256:600000":
+            return False
+        actual = hashlib.pbkdf2_hmac("sha256", given.encode(), salt.encode(), 600000).hex()
+        return hmac.compare_digest(actual, digest)
+    except (ValueError, TypeError):
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -89,7 +83,7 @@ def safe_next(target, role):
     if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
         return None
     prefix = ROLE_PREFIX.get(role)
-    return target if prefix and target.startswith(prefix) else None
+    return target if prefix and (target == prefix or target.startswith(prefix + "/")) else None
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +103,6 @@ def csrf_protect():
         expected = session.get("_csrf") or ""
         if not expected or not hmac.compare_digest(sent.encode(), expected.encode()):
             flash("Your session expired or the form was invalid. Please try again.", "warning")
-            return redirect(request.referrer or url_for("auth.login"))
+            abort(400)
     return None
 

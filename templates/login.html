@@ -12,7 +12,7 @@
       <ul class="list-unstyled mt-4 opacity-75">
         <li class="mb-2"><i class="bi bi-shield-check me-2"></i>Role-based access control</li>
         <li class="mb-2"><i class="bi bi-lightning-charge me-2"></i>Live data from MySQL <code class="text-white">universitydb</code></li>
-        <li class="mb-2"><i class="bi bi-key me-2"></i>Plaintext &amp; SHA-256 password support</li>
+        <li class="mb-2"><i class="bi bi-key me-2"></i>Salted PBKDF2 password hashing</li>
       </ul>
     </div>
   </div>
@@ -51,33 +51,6 @@
         <button class="btn btn-primary w-100 py-2 fw-semibold"><i class="bi bi-box-arrow-in-right me-1"></i> Sign in</button>
       </form>
 
-      <!-- Demo quick-fill -->
-      <div class="mt-4">
-        <button class="btn btn-sm btn-light w-100 d-flex justify-content-between align-items-center"
-                type="button" data-bs-toggle="collapse" data-bs-target="#demoBox" aria-expanded="false">
-          <span><i class="bi bi-person-video2 me-2"></i>Demo Quick-Fill / Test Accounts</span>
-          <i class="bi bi-chevron-down"></i>
-        </button>
-        <div class="collapse" id="demoBox">
-          <div class="demo-box mt-2">
-            {% for d in demos %}
-            <div class="demo-item">
-              <span class="demo-icon text-bg-{{ d.role|status_color }}"><i class="bi bi-{{ d.icon }}"></i></span>
-              <div class="flex-grow-1 small lh-sm overflow-hidden">
-                <div class="fw-semibold">{{ d.role }}
-                  {% if d.exists %}<i class="bi bi-patch-check-fill text-success" title="Found in database"></i>
-                  {% else %}<i class="bi bi-exclamation-triangle-fill text-warning" title="Not found in database"></i>{% endif %}
-                </div>
-                <div class="text-muted text-truncate">{{ d.email }}</div>
-                <code class="small">{{ d.password }}</code>
-              </div>
-              <button type="button" class="btn btn-sm btn-outline-primary js-demo-fill"
-                      data-email="{{ d.email }}" data-password="{{ d.password }}">Use</button>
-            </div>
-            {% endfor %}
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </div>

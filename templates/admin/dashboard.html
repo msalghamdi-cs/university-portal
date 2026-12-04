@@ -26,8 +26,8 @@
 {% if plaintext_pw %}
 <div class="alert alert-warning d-flex align-items-center gap-2 shadow-sm">
   <i class="bi bi-shield-exclamation fs-5"></i>
-  <div><strong>{{ plaintext_pw }}</strong> user account(s) still store plaintext passwords. They keep working, but updating a
-    password from <a href="{{ url_for('admin.users_list', pw='Plaintext') }}" class="alert-link">User Accounts</a> stores it as a SHA-256 hash.</div>
+  <div><strong>{{ plaintext_pw }}</strong> user account(s) have legacy passwords and need a reset. Updating a
+    password from <a href="{{ url_for('admin.users_list', pw='Legacy') }}" class="alert-link">User Accounts</a> stores it as a salted PBKDF2 hash.</div>
 </div>
 {% endif %}
 

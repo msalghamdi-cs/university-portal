@@ -4,7 +4,7 @@ app.py - University Management System (Flask + MySQL + Bootstrap 5).
 Local:    venv\\Scripts\\python.exe app.py   ->  http://127.0.0.1:5000
 Railway:  Procfile -> `web: gunicorn app:app` (gunicorn binds 0.0.0.0:$PORT automatically)
 """
-import hashlib
+import secrets
 import logging
 import os
 from datetime import timedelta
@@ -62,16 +62,11 @@ NAVIGATION = {
 
 
 def _secret_key():
-    """
-    Use SECRET_KEY when provided. Otherwise derive a stable key from the database credentials so that
-    all gunicorn workers / restarts share it (zero-touch deploys) - set SECRET_KEY explicitly in production.
-    """
     key = os.getenv("SECRET_KEY")
-    if key:
+    if key and key != "replace-with-a-long-random-string":
         return key
-    logging.getLogger("university").warning("SECRET_KEY is not set - deriving one from the DB credentials.")
-    seed = "|".join(str(DB_CONFIG.get(k)) for k in ("host", "port", "user", "password", "database"))
-    return hashlib.sha256(f"university-portal::{seed}".encode("utf-8")).hexdigest()
+    logging.getLogger("university").warning("Set SECRET_KEY for persistent sessions.")
+    return secrets.token_hex(32)
 
 
 def create_app():
@@ -107,6 +102,16 @@ def create_app():
 
     app.before_request(csrf_protect)
 
+    @app.before_request
+    def check_account():
+        if session.get("user_id"):
+            from db import query
+            user = query("SELECT Role, Email FROM users WHERE UserID = %s",
+                         (session["user_id"],), one=True)
+            if not user or user["Role"] != session.get("role") or user["Email"] != session.get("email"):
+                session.clear()
+                return redirect(url_for("auth.login"))
+
     # ---------------------------------------------------------------- template helpers
     app.jinja_env.globals.update(csrf_token=csrf_token)
     app.jinja_env.filters.update(fmt_date=fmt_date, status_color=status_color, initials=initials)
@@ -140,14 +145,15 @@ def create_app():
     @app.route("/health")
     def health():
         ok, message = check_connection()
-        return jsonify(status="ok" if ok else "error", database=message,
-                       schema=app.config.get("SCHEMA_STATUS")), (200 if ok else 503)
+        return jsonify(status="ok" if ok else "error", database="connected" if ok else "unavailable"), (200 if ok else 503)
 
     @app.after_request
     def security_headers(resp):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         resp.headers.setdefault("Referrer-Policy", "same-origin")
+        if session.get("user_id") or request.endpoint == "auth.login":
+            resp.headers["Cache-Control"] = "no-store"
         return resp
 
     # ---------------------------------------------------------------- error pages

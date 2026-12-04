@@ -53,7 +53,7 @@ def dashboard():
         JOIN course c ON c.CourseID = e.CourseID JOIN semester se ON se.SemesterID = e.SemesterID
         ORDER BY e.EnrollmentID DESC LIMIT 6
     """))
-    plaintext_pw = scalar("SELECT COUNT(*) FROM users WHERE Password NOT REGEXP '^[0-9a-fA-F]{64}$'")
+    plaintext_pw = scalar("SELECT COUNT(*) FROM users WHERE Password NOT LIKE 'pbkdf2:sha256:600000$%'")
     return render_template("admin/dashboard.html", kpis=kpis, by_department=by_department,
                            by_course=by_course, clubs=clubs, recent=recent, plaintext_pw=plaintext_pw)
 
@@ -215,12 +215,12 @@ def _user_before_delete(cur, row, _cascade):
 
 Resource(
     "users", title="User Accounts", singular="User account", table="users", pk="UserID", icon="shield-lock",
-    auto_increment=True, subtitle="Login accounts and roles. New passwords are stored as SHA-256 hashes.",
+    auto_increment=True, subtitle="Login accounts and roles. New passwords are stored as PBKDF2 hashes.",
     fields=[
         Field("Email", "Email", "email", required=True, maxlength=100, col=6),
         Field("Role", "Role", "select", required=True, options=ROLES, col=6),
         Field("Password", "Password", "password", required=True, minlength=6, col=12,
-              help="Stored as a SHA-256 hash.", edit_help="Leave blank to keep the current password."),
+              help="Stored as a salted PBKDF2 hash.", edit_help="Leave blank to keep the current password."),
     ],
     base_sql="""
         SELECT u.UserID, u.Email, u.Role,
@@ -228,7 +228,7 @@ Resource(
                CASE WHEN s.StudentID IS NOT NULL THEN 'Student'
                     WHEN i.InstructorID IS NOT NULL THEN 'Instructor' END AS LinkedType,
                COALESCE(s.StudentID, i.InstructorID) AS LinkedID,
-               CASE WHEN u.Password REGEXP '^[0-9a-fA-F]{64}$' THEN 'SHA-256' ELSE 'Plaintext' END AS PasswordStorage
+               CASE WHEN u.Password LIKE 'pbkdf2:sha256:600000$%' THEN 'PBKDF2' ELSE 'Legacy' END AS PasswordStorage
         FROM users u
         LEFT JOIN student s ON s.UserID = u.UserID
         LEFT JOIN instructor i ON i.UserID = u.UserID""",
@@ -239,7 +239,7 @@ Resource(
     search=["UserID", "Email", "Role", "LinkedName"],
     filters=[{"param": "role", "label": "All roles", "column": "Role", "options": ROLES},
              {"param": "pw", "label": "Any storage", "column": "PasswordStorage",
-              "options": ["SHA-256", "Plaintext"]}],
+              "options": ["PBKDF2", "Legacy"]}],
     order_by="t.UserID", label_col="Email",
     delete_note="A linked student/instructor profile is kept but unlinked (it will no longer be able to sign in).",
     validate=_user_validate, after_update=_user_after_update, before_delete=_user_before_delete,

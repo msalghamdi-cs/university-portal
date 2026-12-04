@@ -11,3 +11,6 @@ __pycache__/
 !*.sql
 !universitydb_backup 2.sql
 !universitydb_backup.sql
+
+# Local database backups (private)
+backups/

@@ -205,7 +205,7 @@ class Resource:
                     continue                                   # blank on edit => keep current password
                 if f.minlength and len(raw) < f.minlength:
                     raise ValidationError(f"{f.label} must be at least {f.minlength} characters.")
-                data[f.name] = hash_password(raw)              # stored as SHA-256 hex
+                data[f.name] = hash_password(raw)              # stored as salted PBKDF2
                 continue
             if raw == "":
                 auto_pk = mode == "add" and self.manual_pk and f.name in self.pk

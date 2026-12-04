@@ -6,14 +6,6 @@ from security import home_url_for_role, safe_next, verify_password
 
 bp = Blueprint("auth", __name__)
 
-# One real account per role from the universitydb sample data.
-DEMO_ACCOUNTS = [
-    {"role": "Admin", "email": "admin@university.edu", "password": "admin123", "icon": "shield-lock"},
-    {"role": "Instructor", "email": "mgzahrani@uqu.edu.sa", "password": "Murdi#4421!", "icon": "person-badge"},
-    {"role": "Student", "email": "s4441594@uqu.edu.sa", "password": "123456", "icon": "mortarboard"},
-]
-
-
 def _load_profile(user):
     """Return (profile_id, display_name) for the user's role, or (None, None) if not linked."""
     role = user["Role"]
@@ -55,15 +47,10 @@ def login():
                 flash(f"Welcome back, {name}!", "success")
                 return redirect(safe_next(nxt, user["Role"]) or home_url_for_role(user["Role"]))
 
-    # Show the demo accounts and confirm they exist in the database.
-    found = {r["Email"].lower(): r["Role"] for r in query(
-        "SELECT Email, Role FROM users WHERE Email IN (%s, %s, %s)",
-        [a["email"] for a in DEMO_ACCOUNTS])}
-    demos = [{**a, "exists": a["email"] in found} for a in DEMO_ACCOUNTS]
-    return render_template("login.html", demos=demos, email=email)
+    return render_template("login.html", email=email)
 
 
-@bp.route("/logout", methods=["POST", "GET"])
+@bp.route("/logout", methods=["POST"])
 def logout():
     session.clear()
     flash("You have been signed out.", "info")

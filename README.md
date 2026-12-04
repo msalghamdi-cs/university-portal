@@ -14,7 +14,7 @@ python -m venv venv
 
 Then open http://127.0.0.1:5000. A health check is available at http://127.0.0.1:5000/health.
 
-### Demo accounts (also available via "Demo Quick-Fill" on the login page)
+### Demo accounts (local testing only)
 
 | Role       | Email                  | Password      |
 |------------|------------------------|---------------|
@@ -27,7 +27,7 @@ Then open http://127.0.0.1:5000. A health check is available at http://127.0.0.1
 ```
 app.py              Flask app factory, navigation, error handlers, security headers
 db.py               MySQL connection pool + query/transaction/next_id helpers (.env driven)
-security.py         Password check (plaintext OR SHA-256), RBAC decorators, CSRF
+security.py         Salted PBKDF2 password check, RBAC decorators, CSRF
 crud.py             Declarative CRUD engine (list/search/filter/paginate + add/update/delete)
 helpers.py          Formatting, friendly MySQL error messages, shared lookups
 blueprints/
@@ -42,8 +42,7 @@ static/             CSS + JS (modal population, dependent selects, validation)
 
 ## Key behaviours
 
-* **Passwords** - login accepts the stored value as plaintext *or* as a SHA-256 hex digest
-  (`SHA2(pwd, 256)`). New/changed passwords are stored as SHA-256.
+* **Passwords** - salted PBKDF2-HMAC-SHA256 (600,000 iterations). Legacy accounts require migration or a password reset.
 * **RBAC** - `@role_required('Admin' | 'Instructor' | 'Student')` on every route; instructors
   only see/modify exams, grades and attendance of their own courses (row-level scope + option whitelists).
 * **IDs** - tables without `AUTO_INCREMENT` accept a manual ID or compute `COALESCE(MAX(id),0)+1`
@@ -70,3 +69,18 @@ On startup the app checks for the `users` table. If it is missing, it runs every
 MySQL `GET_LOCK`, so several gunicorn workers are safe, and it retries while the database is still booting.
 Set `DB_AUTO_INIT=0` to disable it. `/health` reports the result.
 
+
+## Security tools
+
+For an existing database, configure `.env` and install `mysql` and `mysqldump` on PATH. Run:
+
+```powershell
+python security_tools.py backup
+python security_tools.py migrate
+python security_tools.py backup
+python security_tools.py restore backups/<backup-filename>.sql
+```
+
+Migration converts plaintext passwords; accounts with legacy SHA-256 hashes need a password reset. The restore command creates a separate recovery database. Compare its record counts with the original database. Keep backups private and use HTTPS with Secure cookies in production.
+
+For the security demo, check login, role restrictions, CSRF protection, password hashes, and backup/recovery with MySQL. Live database tests are still required.
