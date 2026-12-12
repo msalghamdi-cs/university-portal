@@ -76,16 +76,7 @@
     });
   });
 
-  /* ---------- Login page: show password + demo quick-fill ---------- */
-  var toggle = document.getElementById("togglePassword");
-  if (toggle) {
-    toggle.addEventListener("click", function () {
-      var pw = document.getElementById("password");
-      var show = pw.type === "password";
-      pw.type = show ? "text" : "password";
-      toggle.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
-    });
-  }
+  /* ---------- Demo account quick-fill ---------- */
   document.querySelectorAll(".js-demo-fill").forEach(function (btn) {
     btn.addEventListener("click", function () {
       document.getElementById("email").value = btn.dataset.email;

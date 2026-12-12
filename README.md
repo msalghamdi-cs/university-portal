@@ -42,7 +42,7 @@ static/             CSS + JS (modal population, dependent selects, validation)
 
 ## Key behaviours
 
-* **Passwords** - salted PBKDF2-HMAC-SHA256 (600,000 iterations). Legacy accounts require migration or a password reset.
+* **Passwords** - PBKDF2-HMAC-SHA256 with 600,000 iterations and a unique random salt for each account. Passwords are hashed, not reversibly encrypted.
 * **RBAC** - `@role_required('Admin' | 'Instructor' | 'Student')` on every route; instructors
   only see/modify exams, grades and attendance of their own courses (row-level scope + option whitelists).
 * **IDs** - tables without `AUTO_INCREMENT` accept a manual ID or compute `COALESCE(MAX(id),0)+1`
@@ -63,12 +63,51 @@ For production, set a strong `SECRET_KEY` in `.env` and serve with a WSGI server
    `DB_*` variables take precedence over the `MYSQL*` ones if both are set.
 4. Railway starts `web: gunicorn app:app` from the `Procfile` (gunicorn binds `0.0.0.0:$PORT`).
 
-On startup the app checks for the `users` table. If it is missing, it runs every `CREATE TABLE` and
-`INSERT INTO` statement from `universitydb_backup 2.sql` (or `universitydb_backup.sql`, or the file named in
-`DB_INIT_SQL`) with `FOREIGN_KEY_CHECKS=0`, then restores `FOREIGN_KEY_CHECKS=1`. The check is serialised with a
-MySQL `GET_LOCK`, so several gunicorn workers are safe, and it retries while the database is still booting.
-Set `DB_AUTO_INIT=0` to disable it. `/health` reports the result.
+On startup the app checks for the `users` table. If it is missing, it initialises the database from
+`universitydb_backup.sql` (or the file named in `DB_INIT_SQL`) with foreign-key checks temporarily disabled.
+The check is serialised with a MySQL `GET_LOCK`, so multiple Gunicorn workers do not initialise at the same time.
+This automatic import is for a new/empty database only; it does not overwrite an existing database. If you already
+have an older Railway MySQL database, import the included `universitydb_backup.sql` into a fresh database (or
+replace the old database after taking a backup) before deploying. Set `DB_AUTO_INIT=0` to disable automatic import.
+`/health` reports whether the application can reach MySQL.
 
+
+
+## Phase 5 - Security Implementation
+
+**Prepared by:** Muhannad Bandar Alharthi (44710709)
+
+### 5.1 Authentication and Access Control
+- Users sign in using their registered email and password.
+- The system has three roles: Admin, Instructor and Student.
+- Protected routes check the user's role. Instructor pages are scoped to the instructor's own courses.
+- The session is cleared before a successful login to reduce session-fixation risk.
+
+### 5.2 Data Protection and Privacy
+- SQL queries use parameterised values to reduce SQL injection risks.
+- CSRF tokens are checked for state-changing requests.
+- Session cookies use HttpOnly and SameSite settings; Secure cookies are enabled when deployed on Railway.
+- Authenticated and login pages use no-store caching, and basic browser security headers are added.
+
+### 5.3 Database Backup and Recovery
+- Create a backup with `python security_tools.py backup` (requires `mysqldump`).
+- Restore a trusted backup into a separate recovery database with `python security_tools.py restore backups/<backup-file>.sql` (requires `mysql`).
+- The restore process leaves the current database unchanged so the restored data can be checked safely.
+
+### 5.4 Password Protection
+- Passwords use PBKDF2-HMAC-SHA256 with 600,000 iterations and an individual random salt for every account.
+- Password hashes cannot be decrypted; the application verifies the entered password against the stored hash.
+- The updated sample database includes 136 user accounts with individually salted password hashes.
+
+### Demo accounts
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@university.edu` | `admin123` |
+| Instructor | `mgzahrani@uqu.edu.sa` | `Murdi#4421!` |
+| Student | `s4441594@uqu.edu.sa` | `123456` |
+
+These are sample credentials for the course demonstration only. Do not reuse them outside the project.
 
 ## Security tools
 
